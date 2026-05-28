@@ -2,7 +2,7 @@ name: Alerta Diário CRM GWT
 
 on:
   schedule:
-    - cron: '45 21 * * *'
+    - cron: '50 21 * * *'
   workflow_dispatch:
 
 jobs:
