@@ -1,0 +1,62 @@
+name: Alerta Diário CRM GWT
+
+on:
+  schedule:
+cron: '45 21 * * *'
+  workflow_dispatch:
+
+jobs:
+  send-daily-alert:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Buscar tarefas do Firebase e enviar WhatsApp
+        run: |
+          node << 'SCRIPT'
+          const PROJECT_ID = "gwv-tributos";
+          const API_KEY    = "AIzaSyCqypGpkPy_IwWQSTlmIyJE5x2Zv8p7buM";
+
+          async function run() {
+            const dataUrl = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/crm/data?key=${API_KEY}`;
+            const dataRes = await fetch(dataUrl);
+            const dataJson = await dataRes.json();
+            const cfgUrl = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/crm/settings?key=${API_KEY}`;
+            const cfgRes = await fetch(cfgUrl);
+            const cfgJson = await cfgRes.json();
+            if (!cfgJson.fields) { console.log("Sem configs"); return; }
+            const parseVal = (v) => { if (!v) return null; if (v.stringValue !== undefined) return v.stringValue; if (v.booleanValue !== undefined) return v.booleanValue; if (v.integerValue !== undefined) return parseInt(v.integerValue); if (v.arrayValue) return (v.arrayValue.values || []).map(parseVal); if (v.mapValue) return parseMap(v.mapValue.fields || {}); return null; };
+            const parseMap = (fields) => { const obj = {}; Object.entries(fields).forEach(([k, v]) => { obj[k] = parseVal(v); }); return obj; };
+            const cfg = parseMap(cfgJson.fields);
+            const data = dataJson.fields ? parseMap(dataJson.fields) : {};
+            const meta = data.meta || {};
+            const cols = data.cols || {};
+            const { zApiInstance, zApiToken, zApiClientToken, alertPhone } = cfg;
+            if (!zApiInstance || !zApiToken || !alertPhone) { console.log("Z-API não configurado"); return; }
+            const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+            const dayName = new Date().toLocaleDateString('pt-BR', { weekday: 'long', timeZone: 'America/Sao_Paulo' });
+            const dateStr = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+            const todayTasks = [], overdueTasks = [];
+            Object.entries(meta).forEach(([clientId, m]) => {
+              if (!m?.tasks?.length) return;
+              m.tasks.filter(t => !t.done && t.date).forEach(t => {
+                const entry = { clientName: m.clientName || `#${clientId}`, type: t.type, desc: t.desc, date: t.date };
+                if (t.date === today) todayTasks.push(entry);
+                else if (t.date < today) overdueTasks.push(entry);
+              });
+            });
+            const typeIcon = (t) => t === 'ligacao' ? '📞' : t === 'reuniao' ? '🤝' : t === 'email' ? '✉️' : '📌';
+            const getCount = (col) => (cols[col] || []).length;
+            let msg = `📋 *CRM GWT Oliveira*\n${dayName}, ${dateStr}\n\n`;
+            if (todayTasks.length > 0) { msg += `*✅ HOJE (${todayTasks.length})*\n`; todayTasks.forEach(t => { msg += `${typeIcon(t.type)} ${t.clientName}`; if (t.desc) msg += ` — ${t.desc}`; msg += '\n'; }); msg += '\n'; }
+            else { msg += `*✅ Sem tarefas para hoje*\n\n`; }
+            if (overdueTasks.length > 0) { msg += `*⚠️ ATRASADAS (${overdueTasks.length})*\n`; overdueTasks.slice(0,5).forEach(t => { msg += `${typeIcon(t.type)} ${t.clientName} _(${t.date})_`; if (t.desc) msg += ` — ${t.desc}`; msg += '\n'; }); if (overdueTasks.length > 5) msg += `...e mais ${overdueTasks.length - 5}\n`; msg += '\n'; }
+            msg += `*📊 PIPELINE*\n🏆 Convertidos: ${getCount('convertido')}\n📄 Proposta: ${getCount('proposta')}\n💬 Negociação: ${getCount('negociacao')}\n📞 1º Contato: ${getCount('contato')}\n`;
+            const phone = alertPhone.replace(/\D/g, '');
+            const zapiUrl = `https://api.z-api.io/instances/${zApiInstance}/token/${zApiToken}/send-text`;
+            const headers = { 'Content-Type': 'application/json' };
+            if (zApiClientToken) headers['Client-Token'] = zApiClientToken;
+            const zapiRes = await fetch(zapiUrl, { method: 'POST', headers, body: JSON.stringify({ phone, message: msg }) });
+            const zapiJson = await zapiRes.json();
+            console.log('Z-API:', JSON.stringify(zapiJson));
+          }
+          run().catch(console.error);
+          SCRIPT
