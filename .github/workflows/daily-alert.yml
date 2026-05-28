@@ -2,7 +2,7 @@ name: Alerta Diário CRM GWT
 
 on:
   schedule:
-cron: '45 21 * * *'
+    - cron: '45 21 * * *'
   workflow_dispatch:
 
 jobs:
@@ -30,7 +30,7 @@ jobs:
             const meta = data.meta || {};
             const cols = data.cols || {};
             const { zApiInstance, zApiToken, zApiClientToken, alertPhone } = cfg;
-            if (!zApiInstance || !zApiToken || !alertPhone) { console.log("Z-API não configurado"); return; }
+            if (!zApiInstance || !zApiToken || !alertPhone) { console.log("Z-API nao configurado"); return; }
             const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
             const dayName = new Date().toLocaleDateString('pt-BR', { weekday: 'long', timeZone: 'America/Sao_Paulo' });
             const dateStr = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
@@ -46,10 +46,10 @@ jobs:
             const typeIcon = (t) => t === 'ligacao' ? '📞' : t === 'reuniao' ? '🤝' : t === 'email' ? '✉️' : '📌';
             const getCount = (col) => (cols[col] || []).length;
             let msg = `📋 *CRM GWT Oliveira*\n${dayName}, ${dateStr}\n\n`;
-            if (todayTasks.length > 0) { msg += `*✅ HOJE (${todayTasks.length})*\n`; todayTasks.forEach(t => { msg += `${typeIcon(t.type)} ${t.clientName}`; if (t.desc) msg += ` — ${t.desc}`; msg += '\n'; }); msg += '\n'; }
-            else { msg += `*✅ Sem tarefas para hoje*\n\n`; }
-            if (overdueTasks.length > 0) { msg += `*⚠️ ATRASADAS (${overdueTasks.length})*\n`; overdueTasks.slice(0,5).forEach(t => { msg += `${typeIcon(t.type)} ${t.clientName} _(${t.date})_`; if (t.desc) msg += ` — ${t.desc}`; msg += '\n'; }); if (overdueTasks.length > 5) msg += `...e mais ${overdueTasks.length - 5}\n`; msg += '\n'; }
-            msg += `*📊 PIPELINE*\n🏆 Convertidos: ${getCount('convertido')}\n📄 Proposta: ${getCount('proposta')}\n💬 Negociação: ${getCount('negociacao')}\n📞 1º Contato: ${getCount('contato')}\n`;
+            if (todayTasks.length > 0) { msg += `*HOJE (${todayTasks.length})*\n`; todayTasks.forEach(t => { msg += `${typeIcon(t.type)} ${t.clientName}`; if (t.desc) msg += ` - ${t.desc}`; msg += '\n'; }); msg += '\n'; }
+            else { msg += `Sem tarefas para hoje\n\n`; }
+            if (overdueTasks.length > 0) { msg += `*ATRASADAS (${overdueTasks.length})*\n`; overdueTasks.slice(0,5).forEach(t => { msg += `${typeIcon(t.type)} ${t.clientName} (${t.date})`; if (t.desc) msg += ` - ${t.desc}`; msg += '\n'; }); msg += '\n'; }
+            msg += `*PIPELINE*\nConvertidos: ${getCount('convertido')}\nProposta: ${getCount('proposta')}\nNegociacao: ${getCount('negociacao')}\n1 Contato: ${getCount('contato')}\n`;
             const phone = alertPhone.replace(/\D/g, '');
             const zapiUrl = `https://api.z-api.io/instances/${zApiInstance}/token/${zApiToken}/send-text`;
             const headers = { 'Content-Type': 'application/json' };
